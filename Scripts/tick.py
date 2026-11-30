@@ -23,7 +23,7 @@ import subprocess
 import sys
 import time
 import urllib.request
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 
 ROOT = Path(os.environ.get("CONCIERGE_DIR", Path(__file__).resolve().parent.parent))
@@ -35,7 +35,8 @@ DEFAULTS = dict(pausedOn=None, morning=True, morningAt="07:20", morningModel="so
                 checkTo="19:00", prep=True, prepMinutes=30, wrapup=True, wrapupAt="18:30",
                 notifyMac=True, notifyPhone=True, checkModel="haiku", prepModel="sonnet",
                 wrapupModel="sonnet", speak=True, voice="", speakFrom="08:30", speakTo="21:00",
-                quietInEvents=True, silenceUntil=None)
+                quietInEvents=True, silenceUntil=None,
+                papersModel="gemini-4-hydrogen-high")
 DIGESTS = Path(os.environ.get("CONCIERGE_DIGESTS",
                               Path.home() / "obsidian/Biochem Data Extraction/digests"))
 RUN_LIMIT = 1200  # seconds of clock time a job may take, sleep included
@@ -318,15 +319,35 @@ STOPPED = "This section could not be written this morning."
 PAPERS_GONE = re.compile(r"(<h2>\s*Papers to read\s*</h2>\s*)<p class=\"s\">\s*"
                          + re.escape(STOPPED) + r"\s*</p>", re.I)
 PAPER = re.compile(r"^- \*\*(?P<title>[^*]+)\*\*.*?\]\((?P<url>https?://[^)\s]+)\)", re.M)
+AGY = os.environ.get("CONCIERGE_AGY", "/opt/homebrew/bin/agy")
+AGY_LIMIT = 300
+AGY_PROMPT = (
+    "From the digest below, pick the three papers most relevant to extracting bioactivity data "
+    "from scientific documents. Prefer papers about reading documents, tables and figures over "
+    "papers about compounds or targets. For each, output one HTML element: "
+    '<li><span class="t"><a href="LINK">TITLE</a></span><div class="s">ONE short plain sentence '
+    "on why it matters to document extraction work: what it reads, checks or benchmarks.</div></li>. "
+    "Name no compound, target, assay, toxicity, dose or biological effect. "
+    "Output only the three <li> elements. Do not use any tools.\n\n")
+AGY_ITEM = re.compile(r'<li\b.*?<a href="(?P<url>https?://[^"]+)"[^>]*>(?P<title>.*?)</a>'
+                      r'.*?class="s"[^>]*>(?P<why>.*?)</div>', re.S)
 
 
-def digest_papers(digest: str, n: int = 3) -> list[tuple[str, str]]:
-    """(title, link) of the first n items under "New papers" in a digest. Pure, for tests."""
+def digest_papers(digest: str, n: int = 3) -> list[tuple[str, str, str | None]]:
+    """(title, link, None) of the first n items under "New papers" in a digest. Pure, for tests."""
     part = digest.split("**New papers", 1)
     if len(part) < 2:
         return []
     section = re.split(r"^\*\*", part[1].split("\n", 1)[-1], maxsplit=1, flags=re.M)[0]
-    return [(m["title"].strip(), m["url"]) for m in PAPER.finditer(section)][:n]
+    return [(m["title"].strip(), m["url"], None) for m in PAPER.finditer(section)][:n]
+
+
+def agy_papers(response: str) -> list[tuple[str, str, str | None]]:
+    """(title, link, why) from Antigravity's answer, tags stripped, so the page is
+    built from plain text and never takes the model's HTML as it is. Pure, for tests."""
+    plain = lambda s: unescape(re.sub(r"<[^>]+>", "", s)).strip()
+    return [(plain(m["title"]), unescape(m["url"]), plain(m["why"]) or None)
+            for m in AGY_ITEM.finditer(response)][:3]
 
 
 def paper_key(url: str) -> str:
@@ -334,28 +355,44 @@ def paper_key(url: str) -> str:
     return "paper:" + (last[-2] if last[-1].startswith("v") and last[-1][1:].isdigit() else last[-1])
 
 
-def fill_papers(html: str, digest: str) -> str | None:
-    """The page with a papers section the safety filter stopped replaced by the
-    digest's first new papers, titles and links only, written by no model.
-    None when there is nothing to fill. Pure, for tests."""
-    papers = digest_papers(digest)
+def fill_papers(html: str, papers: list, by: str) -> str | None:
+    """The page with a papers section the safety filter stopped replaced by `papers`,
+    (title, link, why or None). `by` says who wrote them, for the footer. None when
+    there is nothing to fill. Pure, for tests."""
     if not papers or not PAPERS_GONE.search(html):
         return None
     items = "".join(
         f'\n      <li data-key="{escape(paper_key(url))}"><span class="t"><a href="{escape(url)}">'
-        f"{escape(title)}</a></span></li>" for title, url in papers)
-    note = '<p class="s">The first new papers in the digest, titles only this morning.</p>'
-    html = PAPERS_GONE.sub(lambda m: f"{m[1]}{note}\n    <ul>{items}\n    </ul>", html, count=1)
+        f"{escape(title)}</a></span>" + (f'\n        <div class="s">{escape(why)}</div>' if why else "")
+        + "</li>" for title, url, why in papers)
+    html = PAPERS_GONE.sub(lambda m: f"{m[1]}<ul>{items}\n    </ul>", html, count=1)
     return html.replace("The papers section was stopped by a safety filter.",
-                        "The papers section was stopped by a safety filter, so it lists the digest's titles.")
+                        f"The papers section was stopped by a safety filter, so {by}.")
 
 
-def fill_stopped_papers(page: Path) -> None:
+def ask_agy(digest: str, model: str) -> list:
+    """The papers section written by Antigravity on the owner's own sign-in, no API
+    cost. Empty when agy is missing, signed out, slow or answers nothing usable."""
     try:
+        out = run_until([AGY, "-p", AGY_PROMPT + digest, "--model", model, "--output-format", "json"],
+                        AGY_LIMIT, cwd=B)
+        return agy_papers(json.loads(out or "{}").get("response") or "")
+    except (subprocess.SubprocessError, ValueError, OSError, AttributeError):
+        return []
+
+
+def fill_stopped_papers(page: Path, model: str) -> None:
+    """After a morning build: if the filter stopped the papers section, have
+    Antigravity write it, or failing that list the digest's titles."""
+    try:
+        html = page.read_text()
+        if not PAPERS_GONE.search(html):
+            return
         digest = max(DIGESTS.glob("*.md"), key=lambda f: f.stat().st_mtime).read_text()
-        filled = fill_papers(page.read_text(), digest)
     except (OSError, ValueError):
         return
+    filled = (model and fill_papers(html, ask_agy(digest, model), "Gemini wrote it through Antigravity")) \
+        or fill_papers(html, digest_papers(digest), "it lists the digest's titles")
     if filled:
         page.write_text(filled)
 
@@ -384,7 +421,7 @@ def main() -> int:
         before = len(read_json(updates_path, []))
         run(kind, prompt, model)
         if kind == "morning":
-            fill_stopped_papers(page)
+            fill_stopped_papers(page, s["papersModel"])
             tries = state.get("morning") or {}
             count = tries.get("count", 0) + 1 if tries.get("day") == today else 1
             state["morning"] = {"day": today, "count": count, "last": now.isoformat()}

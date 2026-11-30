@@ -74,8 +74,11 @@ Traps and non-obvious constraints, one bullet each.
   morning build held the tick lock all Sunday. The tick now skips a dark wake
   (no Graphics in `pmset -g systemstate`) and kills a job after 20 minutes of
   clock time.
-- **A stopped papers section is filled by the job runner** with the digest's
-  first three new papers, titles and links only, written by no model.
+- **A stopped papers section is filled by the job runner.** It asks Gemini 4
+  Hydrogen (high) through Antigravity's `agy`, on the owner's sign-in, so no API
+  cost (`papersModel` in settings; 27 s on 2026-11-30). If that fails it lists the
+  digest's first three new papers, titles and links only. Gemini 4 Neon and
+  Carbon fail in `agy` with "enum[0]: cannot be empty", a bug in its tool list.
 - **Voice processing needs the output side first.** `VoiceIO.start` touches
   `outputNode` and `mainMixerNode` before `setVoiceProcessingEnabled(true)`,
   or `engine.start()` fails with avfaudio error -10875. With voice processing

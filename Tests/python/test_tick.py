@@ -217,12 +217,12 @@ STOPPED_PAGE = """<section>
 class FillPapers(unittest.TestCase):
     def test_first_three_new_papers(self):
         self.assertEqual(tick.digest_papers(DIGEST), [
-            ("When Ink Meets Pixel", "https://arxiv.org/abs/2611.32446"),
-            ("Structural Metrics & Classification", "https://doi.org/10.64898/2026.11.24.768978"),
-            ("The Limits of Library Scaling", "https://doi.org/10.26434/chemrxiv.15012804/v1")])
+            ("When Ink Meets Pixel", "https://arxiv.org/abs/2611.32446", None),
+            ("Structural Metrics & Classification", "https://doi.org/10.64898/2026.11.24.768978", None),
+            ("The Limits of Library Scaling", "https://doi.org/10.26434/chemrxiv.15012804/v1", None)])
 
     def test_fills_a_stopped_section(self):
-        page = tick.fill_papers(STOPPED_PAGE, DIGEST)
+        page = tick.fill_papers(STOPPED_PAGE, tick.digest_papers(DIGEST), "it lists the digest's titles")
         self.assertNotIn(tick.STOPPED, page)
         self.assertEqual(page.count("<li "), 3)
         self.assertIn('data-key="paper:2611.32446"', page)
@@ -231,7 +231,24 @@ class FillPapers(unittest.TestCase):
         self.assertIn("lists the digest's titles", page)
 
     def test_leaves_a_written_section_alone(self):
-        self.assertIsNone(tick.fill_papers("<h2>Papers to read</h2><ul><li>x</li></ul>", DIGEST))
+        self.assertIsNone(tick.fill_papers("<h2>Papers to read</h2><ul><li>x</li></ul>",
+                                           tick.digest_papers(DIGEST), "x"))
 
     def test_no_papers_in_digest(self):
-        self.assertIsNone(tick.fill_papers(STOPPED_PAGE, "# empty"))
+        self.assertIsNone(tick.fill_papers(STOPPED_PAGE, tick.digest_papers("# empty"), "x"))
+
+    def test_antigravity_answer_is_rebuilt_from_plain_text(self):
+        answer = ('<li data-key="paper:arxiv:2611.32446"><span class="t"><a href="https://arxiv.org/abs/2611.32446">'
+                  'When Ink &amp; Pixel</a></span><div class="s">Reads <b>edited</b> pages.<script>x</script></div></li>\n'
+                  '<li><span class="t"><a href="https://doi.org/10.1/abc">Second</a></span><div class="s">Checks tables.</div></li>')
+        papers = tick.agy_papers(answer)
+        self.assertEqual(papers, [("When Ink & Pixel", "https://arxiv.org/abs/2611.32446", "Reads edited pages.x"),
+                                  ("Second", "https://doi.org/10.1/abc", "Checks tables.")])
+        page = tick.fill_papers(STOPPED_PAGE, papers, "Gemini wrote it through Antigravity")
+        self.assertIn('data-key="paper:2611.32446"', page)
+        self.assertIn('<div class="s">Reads edited pages.x</div>', page)
+        self.assertNotIn("<b>", page)
+        self.assertIn("so Gemini wrote it through Antigravity", page)
+
+    def test_unusable_antigravity_answer(self):
+        self.assertEqual(tick.agy_papers("Sorry, I cannot help."), [])
