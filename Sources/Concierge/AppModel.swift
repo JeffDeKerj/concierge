@@ -16,6 +16,9 @@ final class AppModel {
     private(set) var pageProblems: [String] = []
     /// Bumped whenever the web view must read the file again.
     private(set) var reloadToken = 0
+    /// The page file's change time when it was last shown. Kept here because
+    /// `BriefingPage.modificationDate` reads the disk each time it is asked.
+    private var shownStamp: Date?
     /// When Nestor last updated itself: the newest of the page being written
     /// and a check, prep note, wrap-up or Refresh that finished well.
     private(set) var lastUpdated: Date?
@@ -85,6 +88,7 @@ final class AppModel {
         self.dismissStore = dismissStore
         loadModels()
         loadPage()
+        shownStamp = page?.modificationDate
         today = log.total()
         dismissed = dismissStore.removeExpired()
         loadUpdates()
@@ -131,13 +135,14 @@ final class AppModel {
     /// current one changed since it was shown.
     func checkForNewPage() {
         let before = page
-        let beforeStamp = before?.modificationDate
         let hiddenBefore = dismissed.count
         dismissed = dismissStore.removeExpired()
         loadPage()
         if dismissed.count != hiddenBefore { reloadToken += 1 }
         loadUpdates()
-        if page != before || page?.modificationDate != beforeStamp {
+        let stamp = page?.modificationDate
+        if page != before || stamp != shownStamp {
+            shownStamp = stamp
             reloadToken += 1
             // A new page (the morning run, say) makes an old refresh warning stale.
             if !isRefreshing { refreshError = nil }

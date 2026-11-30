@@ -26,6 +26,28 @@ extension SerialTests {
         #expect(abs(model.today.costUSD - 0.0125) < 0.0001)
     }
 
+    @Test @MainActor func aPageWrittenWhileShownIsReloaded() async throws {
+        // The job runner writes the page in parts: the app must not keep the
+        // half-written copy it first showed.
+        try Fixture.reset()
+        let url = Paths.briefing(named: BriefingLocator.today())
+        try FileManager.default.createDirectory(at: Paths.briefings, withIntermediateDirectories: true)
+        try "<h2>Papers to read</h2><!-- S:papers -->".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)], ofItemAtPath: url.path)
+        let model = AppModel()
+        let token = model.reloadToken
+
+        model.checkForNewPage()
+        #expect(model.reloadToken == token)
+
+        try "<h2>Papers to read</h2><ul><li>A paper</li></ul>".write(to: url, atomically: true, encoding: .utf8)
+        model.checkForNewPage()
+        #expect(model.reloadToken == token + 1)
+
+        model.checkForNewPage()
+        #expect(model.reloadToken == token + 1)
+    }
+
     @Test @MainActor func refreshReportsRefusedTools() async throws {
         try Fixture.reset()
         try Fixture.stubMode("denied")
