@@ -21,7 +21,9 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
+from html import escape
 from pathlib import Path
 
 ROOT = Path(os.environ.get("CONCIERGE_DIR", Path(__file__).resolve().parent.parent))
@@ -34,6 +36,9 @@ DEFAULTS = dict(pausedOn=None, morning=True, morningAt="07:20", morningModel="so
                 notifyMac=True, notifyPhone=True, checkModel="haiku", prepModel="sonnet",
                 wrapupModel="sonnet", speak=True, voice="", speakFrom="08:30", speakTo="21:00",
                 quietInEvents=True, silenceUntil=None)
+DIGESTS = Path(os.environ.get("CONCIERGE_DIGESTS",
+                              Path.home() / "obsidian/Biochem Data Extraction/digests"))
+RUN_LIMIT = 1200  # seconds of clock time a job may take, sleep included
 NAME = "Nestor"  # what the owner calls it: the title of every notification
 APP = os.environ.get("CONCIERGE_APP")  # set by the app's --tick launcher
 
@@ -110,15 +115,47 @@ def due_jobs(s: dict, state: dict, now: dt.datetime, agenda: list,
     return jobs
 
 
+def full_wake(systemstate: str) -> bool:
+    """Whether the Mac is properly awake. In a dark wake, the few seconds it wakes
+    every quarter hour at night, `pmset -g systemstate` lists no Graphics. A job
+    started then crawls along in those seconds for hours. Pure, for tests."""
+    line = next((l for l in systemstate.splitlines() if "Capabilities" in l), None)
+    return line is None or "Graphics" in line  # unknown output: do not block the jobs
+
+
+def mac_awake() -> bool:
+    try:
+        out = subprocess.run(["pmset", "-g", "systemstate"], capture_output=True, text=True, timeout=10)
+        return full_wake(out.stdout)
+    except (subprocess.SubprocessError, OSError):
+        return True
+
+
+def run_until(cmd: list, limit: float, clock=time.time, poll: float = 30, **kw) -> str:
+    """Run cmd and return its output, killing it once `limit` seconds of clock time
+    have passed. subprocess's own timeout counts no time asleep, so a job caught by
+    the Mac's sleep could hold the tick lock for a day."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **kw)
+    deadline = clock() + limit
+    while True:
+        try:
+            return proc.communicate(timeout=poll)[0]
+        except subprocess.TimeoutExpired:
+            if clock() > deadline:
+                proc.kill()
+                proc.communicate()
+                raise
+
+
 def run(kind: str, prompt: str, model: str) -> None:
     try:
-        out = subprocess.run([CLAUDE, "-p", prompt, "--output-format", "json", "--model", model,
-                              # Unsaved, so the app's question box keeps resuming its own conversation.
-                              "--no-session-persistence"],
-                             cwd=ROOT, capture_output=True, text=True, timeout=1200,
-                             # Nestor's own run: the desk hook leaves it alone.
-                             env={**os.environ, "NESTOR_RUN": "1"})
-        report = json.loads(out.stdout or "{}")
+        stdout = run_until([CLAUDE, "-p", prompt, "--output-format", "json", "--model", model,
+                            # Unsaved, so the app's question box keeps resuming its own conversation.
+                            "--no-session-persistence"], RUN_LIMIT,
+                           cwd=ROOT,
+                           # Nestor's own run: the desk hook leaves it alone.
+                           env={**os.environ, "NESTOR_RUN": "1"})
+        report = json.loads(stdout or "{}")
     except (subprocess.SubprocessError, ValueError, OSError) as exc:
         report = {"is_error": True, "result": str(exc)}
     usage = report.get("usage") or {}
@@ -277,8 +314,54 @@ def notify(s: dict, entries: list, now: dt.datetime | None = None, agenda: list 
             pass
 
 
+STOPPED = "This section could not be written this morning."
+PAPERS_GONE = re.compile(r"(<h2>\s*Papers to read\s*</h2>\s*)<p class=\"s\">\s*"
+                         + re.escape(STOPPED) + r"\s*</p>", re.I)
+PAPER = re.compile(r"^- \*\*(?P<title>[^*]+)\*\*.*?\]\((?P<url>https?://[^)\s]+)\)", re.M)
+
+
+def digest_papers(digest: str, n: int = 3) -> list[tuple[str, str]]:
+    """(title, link) of the first n items under "New papers" in a digest. Pure, for tests."""
+    part = digest.split("**New papers", 1)
+    if len(part) < 2:
+        return []
+    section = re.split(r"^\*\*", part[1].split("\n", 1)[-1], maxsplit=1, flags=re.M)[0]
+    return [(m["title"].strip(), m["url"]) for m in PAPER.finditer(section)][:n]
+
+
+def paper_key(url: str) -> str:
+    last = url.rstrip("/").split("/")
+    return "paper:" + (last[-2] if last[-1].startswith("v") and last[-1][1:].isdigit() else last[-1])
+
+
+def fill_papers(html: str, digest: str) -> str | None:
+    """The page with a papers section the safety filter stopped replaced by the
+    digest's first new papers, titles and links only, written by no model.
+    None when there is nothing to fill. Pure, for tests."""
+    papers = digest_papers(digest)
+    if not papers or not PAPERS_GONE.search(html):
+        return None
+    items = "".join(
+        f'\n      <li data-key="{escape(paper_key(url))}"><span class="t"><a href="{escape(url)}">'
+        f"{escape(title)}</a></span></li>" for title, url in papers)
+    note = '<p class="s">The first new papers in the digest, titles only this morning.</p>'
+    html = PAPERS_GONE.sub(lambda m: f"{m[1]}{note}\n    <ul>{items}\n    </ul>", html, count=1)
+    return html.replace("The papers section was stopped by a safety filter.",
+                        "The papers section was stopped by a safety filter, so it lists the digest's titles.")
+
+
+def fill_stopped_papers(page: Path) -> None:
+    try:
+        digest = max(DIGESTS.glob("*.md"), key=lambda f: f.stat().st_mtime).read_text()
+        filled = fill_papers(page.read_text(), digest)
+    except (OSError, ValueError):
+        return
+    if filled:
+        page.write_text(filled)
+
+
 def main() -> int:
-    if not B.is_dir():
+    if not B.is_dir() or not mac_awake():
         return 0
     s = {**DEFAULTS, **read_json(B / "settings.json", {})}
     lock = open(B / ".tick.lock", "w")
@@ -301,6 +384,7 @@ def main() -> int:
         before = len(read_json(updates_path, []))
         run(kind, prompt, model)
         if kind == "morning":
+            fill_stopped_papers(page)
             tries = state.get("morning") or {}
             count = tries.get("count", 0) + 1 if tries.get("day") == today else 1
             state["morning"] = {"day": today, "count": count, "last": now.isoformat()}

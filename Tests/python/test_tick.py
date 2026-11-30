@@ -168,3 +168,70 @@ class Notify(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FullWake(unittest.TestCase):
+    def test_awake(self):
+        self.assertTrue(tick.full_wake("Current System Capabilities are: CPU Graphics Audio Network \nCurrent Power State: 4"))
+
+    def test_dark_wake(self):
+        self.assertFalse(tick.full_wake("Current System Capabilities are: CPU Network \nCurrent Power State: 4"))
+
+    def test_unknown_output_does_not_block(self):
+        self.assertTrue(tick.full_wake(""))
+
+
+class RunUntil(unittest.TestCase):
+    def test_returns_output(self):
+        self.assertEqual(tick.run_until(["echo", "hi"], 60, poll=1), "hi\n")
+
+    def test_killed_when_the_clock_jumps(self):
+        # A clock that jumps an hour after the first read, as after a night asleep.
+        times = iter([0.0] + [3600.0] * 100)
+        with self.assertRaises(tick.subprocess.TimeoutExpired):
+            tick.run_until(["sleep", "30"], 1200, clock=lambda: next(times), poll=0.2)
+
+
+DIGEST = """# Biochem digest
+
+**TL;DR**
+- **Something** ([arXiv:1](https://arxiv.org/abs/1)).
+
+**New papers / preprints**
+- **When Ink Meets Pixel** (A. Bhat, [arXiv:2611.32446](https://arxiv.org/abs/2611.32446), November 2026). Long text.
+- **Structural Metrics & Classification** (L. Garland, bioRxiv, [DOI: 10.64898/2026.11.24.768978](https://doi.org/10.64898/2026.11.24.768978)).
+- **The Limits of Library Scaling** (Y. Liu, ChemRxiv, [DOI](https://doi.org/10.26434/chemrxiv.15012804/v1)).
+- **A fourth** ([arXiv:9](https://arxiv.org/abs/9)).
+
+**Tools & model releases**
+- **Not a paper** ([x](https://example.org/x)).
+"""
+
+STOPPED_PAGE = """<section>
+    <h2>Papers to read</h2>
+    <p class="s">This section could not be written this morning.</p>
+  </section>
+  <footer>found.<br>The papers section was stopped by a safety filter.<br>Built</footer>"""
+
+
+class FillPapers(unittest.TestCase):
+    def test_first_three_new_papers(self):
+        self.assertEqual(tick.digest_papers(DIGEST), [
+            ("When Ink Meets Pixel", "https://arxiv.org/abs/2611.32446"),
+            ("Structural Metrics & Classification", "https://doi.org/10.64898/2026.11.24.768978"),
+            ("The Limits of Library Scaling", "https://doi.org/10.26434/chemrxiv.15012804/v1")])
+
+    def test_fills_a_stopped_section(self):
+        page = tick.fill_papers(STOPPED_PAGE, DIGEST)
+        self.assertNotIn(tick.STOPPED, page)
+        self.assertEqual(page.count("<li "), 3)
+        self.assertIn('data-key="paper:2611.32446"', page)
+        self.assertIn('data-key="paper:chemrxiv.15012804"', page)
+        self.assertIn("Structural Metrics &amp; Classification", page)
+        self.assertIn("lists the digest's titles", page)
+
+    def test_leaves_a_written_section_alone(self):
+        self.assertIsNone(tick.fill_papers("<h2>Papers to read</h2><ul><li>x</li></ul>", DIGEST))
+
+    def test_no_papers_in_digest(self):
+        self.assertIsNone(tick.fill_papers(STOPPED_PAGE, "# empty"))

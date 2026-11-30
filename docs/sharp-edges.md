@@ -68,6 +68,14 @@ Traps and non-obvious constraints, one bullet each.
   wording from the paper digest trips it. A stopped reply saves nothing, so the
   briefing skill writes the page in parts. Count stops with
   `grep -l -- "stopped by a safety classifier" ~/.claude/projects/./-Users-jeffdekerj-code-swift-concierge/*.jsonl`.
+- **The Mac wakes for a few seconds every quarter hour at night.** launchd runs
+  the tick then too. A job started in such a dark wake crawls along for hours,
+  and Python's subprocess timeout counts no time asleep, so on 2026-11-29 one
+  morning build held the tick lock all Sunday. The tick now skips a dark wake
+  (no Graphics in `pmset -g systemstate`) and kills a job after 20 minutes of
+  clock time.
+- **A stopped papers section is filled by the job runner** with the digest's
+  first three new papers, titles and links only, written by no model.
 - **Voice processing needs the output side first.** `VoiceIO.start` touches
   `outputNode` and `mainMixerNode` before `setVoiceProcessingEnabled(true)`,
   or `engine.start()` fails with avfaudio error -10875. With voice processing
