@@ -24,6 +24,7 @@ import sys
 import time
 import urllib.request
 from html import escape, unescape
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(os.environ.get("CONCIERGE_DIR", Path(__file__).resolve().parent.parent))
@@ -330,8 +331,14 @@ def notify(s: dict, entries: list, now: dt.datetime | None = None, agenda: list 
 
 
 STOPPED = "This section could not be written this morning."
-PAPERS_GONE = re.compile(r"(<h2>\s*Papers to read\s*</h2>\s*)<p class=\"s\">\s*"
-                         + re.escape(STOPPED) + r"\s*</p>", re.I)
+def gone(title: str) -> re.Pattern:
+    """A section the skill left with the "could not be written" line."""
+    return re.compile(r"(<h2>\s*" + re.escape(title) + r"\s*</h2>\s*)<p class=\"s\">\s*"
+                      + re.escape(STOPPED) + r"\s*</p>", re.I)
+
+
+PAPERS_GONE = gone("Papers to read")
+MIT_GONE = gone("Yesterday in the MIT group")
 PAPER = re.compile(r"^- \*\*(?P<title>[^*]+)\*\*.*?\]\((?P<url>https?://[^)\s]+)\)", re.M)
 AGY = os.environ.get("CONCIERGE_AGY", "/opt/homebrew/bin/agy")
 AGY_LIMIT = 300
@@ -379,20 +386,98 @@ def fill_papers(html: str, papers: list, by: str) -> str | None:
         f'\n      <li data-key="{escape(paper_key(url))}"><span class="t"><a href="{escape(url)}">'
         f"{escape(title)}</a></span>" + (f'\n        <div class="s">{escape(why)}</div>' if why else "")
         + "</li>" for title, url, why in papers)
-    html = PAPERS_GONE.sub(lambda m: f"{m[1]}<ul>{items}\n    </ul>", html, count=1)
-    return html.replace("The papers section was stopped by a safety filter.",
-                        f"The papers section was stopped by a safety filter, so {by}.")
+    return fill_section(html, PAPERS_GONE, f"<ul>{items}\n    </ul>", "papers", by)
 
 
-def ask_agy(digest: str, model: str) -> list:
-    """The papers section written by Antigravity on the owner's own sign-in, no API
-    cost. Empty when agy is missing, signed out, slow or answers nothing usable."""
+def fill_section(html: str, pattern: re.Pattern, body: str, name: str, by: str) -> str | None:
+    """`html` with a stopped section's line replaced by `body`, and the footer
+    saying who wrote it. None when the section was not stopped. Pure, for tests."""
+    if not body.strip() or not pattern.search(html):
+        return None
+    html = pattern.sub(lambda m: m[1] + body, html, count=1)
+    return html.replace(f"The {name} section was stopped by a safety filter.",
+                        f"The {name} section was stopped by a safety filter, so {by}.")
+
+
+class _Clean(HTMLParser):
+    """Keeps only plain structure from a model's HTML: headings, paragraphs,
+    lists and tables, with no attributes, links or scripts. Text is escaped."""
+    KEEP = {"h3", "p", "ul", "li", "table", "tr", "th", "td", "b", "i"}
+    DROP = {"script", "style"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.skip = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.DROP:
+            self.skip += 1
+        elif tag in self.KEEP and not self.skip:
+            self.out.append('<ul class="plain">' if tag == "ul" else f"<{tag}>")
+
+    def handle_endtag(self, tag):
+        if tag in self.DROP:
+            self.skip = max(0, self.skip - 1)
+        elif tag in self.KEEP and not self.skip:
+            self.out.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(escape(data))
+
+
+def clean_html(text: str) -> str:
+    """Pure, for tests."""
+    c = _Clean()
+    c.feed(text)
+    c.close()
+    return "".join(c.out).strip()
+
+
+MIT_PROMPT = """Use the whatsapp tools. Find the group chat named "MIT" with list_chats,
+then read all its messages from {day} 00:00 to {next} 00:00 with read_chat. "me" is Jeff,
+the owner. The group is Jeff and two Ixelis colleagues, Thierry and Stephane, who build and
+evaluate machine-learning models from published data.
+
+Write Jeff's summary of that day, in English: three or four short parts in time order
+(morning, midday, afternoon, evening as fits). Each part is <h3>a short title</h3> then
+<ul><li>…</li></ul> with the arguments each person made, where they ended up, any question
+left open, and where Jeff took part. When a results table was shared, add it as a small
+<table> with <tr>, <th> and <td>. Write it as a data-science discussion: methods,
+comparisons, scores and decisions. Give datasets and prediction tasks neutral labels, and
+name no compound, target, assay, toxicity, dose or biological effect. Skip greetings,
+travel and personal or legal news about anyone. With no messages that day, output only
+<p>No messages yesterday.</p>
+
+Output only the HTML, nothing before or after it. Do not write any files."""
+
+
+def ask_agy(prompt: str, model: str, tools: bool = False) -> str:
+    """Antigravity's answer to `prompt`, on the owner's own sign-in, no API cost.
+    Empty when agy is missing, signed out, slow or fails."""
+    cmd = [AGY, "-p", prompt, "--model", model, "--output-format", "json"]
+    if tools:
+        cmd.append("--dangerously-skip-permissions")
     try:
-        out = run_until([AGY, "-p", AGY_PROMPT + digest, "--model", model, "--output-format", "json"],
-                        AGY_LIMIT, cwd=B)
-        return agy_papers(json.loads(out or "{}").get("response") or "")
+        return json.loads(run_until(cmd, AGY_LIMIT, cwd=B) or "{}").get("response") or ""
     except (subprocess.SubprocessError, ValueError, OSError, AttributeError):
-        return []
+        return ""
+
+
+def fill_stopped_mit(page: Path, model: str, day: dt.date) -> None:
+    """After a morning build: if the filter stopped the MIT group section, have
+    Antigravity read the group and write it. Left as it is when that fails."""
+    try:
+        html = page.read_text()
+    except OSError:
+        return
+    if not model or not MIT_GONE.search(html):
+        return
+    prompt = MIT_PROMPT.format(day=day - dt.timedelta(days=1), next=day)
+    body = clean_html(ask_agy(prompt, model, tools=True))
+    filled = fill_section(html, MIT_GONE, body, "MIT group", "Gemini wrote it through Antigravity")
+    if filled:
+        page.write_text(filled)
 
 
 def fill_stopped_papers(page: Path, model: str) -> None:
@@ -405,7 +490,8 @@ def fill_stopped_papers(page: Path, model: str) -> None:
         digest = max(DIGESTS.glob("*.md"), key=lambda f: f.stat().st_mtime).read_text()
     except (OSError, ValueError):
         return
-    filled = (model and fill_papers(html, ask_agy(digest, model), "Gemini wrote it through Antigravity")) \
+    filled = (model and fill_papers(html, agy_papers(ask_agy(AGY_PROMPT + digest, model)),
+                                    "Gemini wrote it through Antigravity")) \
         or fill_papers(html, digest_papers(digest), "it lists the digest's titles")
     if filled:
         page.write_text(filled)
@@ -438,6 +524,7 @@ def main() -> int:
         run(kind, prompt, model)
         if kind == "morning":
             fill_stopped_papers(page, s["papersModel"])
+            fill_stopped_mit(page, s["papersModel"], now.date())
             tries = state.get("morning") or {}
             count = tries.get("count", 0) + 1 if tries.get("day") == today else 1
             state["morning"] = {"day": today, "count": count, "last": now.isoformat()}

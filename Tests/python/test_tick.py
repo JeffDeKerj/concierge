@@ -252,3 +252,30 @@ class FillPapers(unittest.TestCase):
 
     def test_unusable_antigravity_answer(self):
         self.assertEqual(tick.agy_papers("Sorry, I cannot help."), [])
+
+
+MIT_STOPPED = """<section>
+    <h2>Yesterday in the MIT group</h2>
+    <p class="s">This section could not be written this morning.</p>
+  </section>
+  <footer>x<br>The MIT group section was stopped by a safety filter.<br>Built</footer>"""
+
+
+class FillMit(unittest.TestCase):
+    def test_keeps_only_plain_structure(self):
+        dirty = ('<h3 onclick="x()">Morning</h3><ul class="evil"><li>Scores <b>rose</b> & held'
+                 '<a href="https://x.example">link</a></li></ul><script>alert(1)</script>'
+                 '<table><tr><th>Model</th></tr><tr><td>0.59</td></tr></table>')
+        self.assertEqual(tick.clean_html(dirty),
+                         '<h3>Morning</h3><ul class="plain"><li>Scores <b>rose</b> &amp; heldlink</li></ul>'
+                         '<table><tr><th>Model</th></tr><tr><td>0.59</td></tr></table>')
+
+    def test_fills_a_stopped_mit_section(self):
+        page = tick.fill_section(MIT_STOPPED, tick.MIT_GONE, "<h3>Morning</h3>", "MIT group",
+                                 "Gemini wrote it through Antigravity")
+        self.assertIn("<h2>Yesterday in the MIT group</h2>\n    <h3>Morning</h3>", page)
+        self.assertNotIn(tick.STOPPED, page)
+        self.assertIn("MIT group section was stopped by a safety filter, so Gemini wrote it", page)
+
+    def test_empty_answer_leaves_the_page(self):
+        self.assertIsNone(tick.fill_section(MIT_STOPPED, tick.MIT_GONE, "", "MIT group", "x"))

@@ -79,6 +79,11 @@ Traps and non-obvious constraints, one bullet each.
   cost (`papersModel` in settings; 27 s on 2026-11-30). If that fails it lists the
   digest's first three new papers, titles and links only. Gemini 4 Neon and
   Carbon fail in `agy` with "enum[0]: cannot be empty", a bug in its tool list.
+- **A stopped MIT group section is written by Gemini too.** Antigravity has the
+  WhatsApp tool (`agy mcp add whatsapp …`, added 2026-12-01; the owner is fine with
+  the chat going to Google). The job runner keeps only headings, lists, paragraphs
+  and tables from its answer. 74 s on 2026-12-01. Don't read the MIT chat or that
+  section in a Claude Code session: the filter stops the reply.
 - **Voice processing needs the output side first.** `VoiceIO.start` touches
   `outputNode` and `mainMixerNode` before `setVoiceProcessingEnabled(true)`,
   or `engine.start()` fails with avfaudio error -10875. With voice processing
