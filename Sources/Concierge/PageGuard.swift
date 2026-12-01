@@ -40,13 +40,13 @@ enum PageGuard {
         return .refuse
     }
 
-    /// Sites the mail, chat and CI items link to. The papers section may
-    /// link anywhere on the web.
+    /// Sites the mail, chat and CI items link to. The papers and news
+    /// sections may link anywhere on the web.
     static let familiar = ["google.com", "slack.com", "github.com", "arxiv.org", "doi.org", "whatsapp.com"]
-    static let anyHostSections = ["papers to read"]
+    static let anyHostSections = ["papers to read", "tech and news"]
     /// Sections whose items the owner can dismiss, so each needs a key.
     static let keyedSections = ["urgent actions", "keymodule on slack", "other conversations", "papers to read",
-                                "already handled or low priority"]
+                                "tech and news", "already handled or low priority"]
 
     /// What is odd about a page, in the owner's words: one line each, none
     /// when all is well.

@@ -36,10 +36,12 @@ DEFAULTS = dict(pausedOn=None, morning=True, morningAt="07:20", morningModel="so
                 notifyMac=True, notifyPhone=True, checkModel="haiku", prepModel="sonnet",
                 wrapupModel="sonnet", speak=True, voice="", speakFrom="08:30", speakTo="21:00",
                 quietInEvents=True, silenceUntil=None,
-                papersModel="gemini-4-hydrogen-high")
+                papersModel="gemini-4-hydrogen-high", news=True)
 DIGESTS = Path(os.environ.get("CONCIERGE_DIGESTS",
                               Path.home() / "obsidian/Biochem Data Extraction/digests"))
 RUN_LIMIT = 1200  # seconds of clock time a job may take, sleep included
+NEWS = Path(os.environ.get("CONCIERGE_NEWS", Path.home() / "code/gemini-tasks/news-digest/run.sh"))
+NEWS_LIMIT = 900
 NAME = "Nestor"  # what the owner calls it: the title of every notification
 APP = os.environ.get("CONCIERGE_APP")  # set by the app's --tick launcher
 
@@ -146,6 +148,18 @@ def run_until(cmd: list, limit: float, clock=time.time, poll: float = 30, **kw) 
                 proc.kill()
                 proc.communicate()
                 raise
+
+
+def fetch_news(s: dict) -> None:
+    """Before the morning page: today's news digest, written by Antigravity on
+    the owner's sign-in. It skips at once when today's is there, and a missing
+    digest only leaves the page's news section out."""
+    if not s["news"] or not NEWS.is_file():
+        return
+    try:
+        run_until([str(NEWS)], NEWS_LIMIT, env={**os.environ, "NEWS_TRIES": "2"})
+    except (subprocess.SubprocessError, OSError):
+        pass
 
 
 def run(kind: str, prompt: str, model: str) -> None:
@@ -418,6 +432,8 @@ def main() -> int:
         check_signin(s, state, now, updates_path, agenda)
         state_path.write_text(json.dumps(state, indent=1))
     for kind, prompt, model in due_jobs(s, state, now, agenda, page_done(page, now)):
+        if kind == "morning":
+            fetch_news(s)
         before = len(read_json(updates_path, []))
         run(kind, prompt, model)
         if kind == "morning":

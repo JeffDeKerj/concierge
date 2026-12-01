@@ -39,6 +39,8 @@ struct PageGuardTests {
     <section><h2>Agenda</h2><ul><li class="row">09:00 Dentist</li></ul></section>
     <section><h2>Keymodule on Slack</h2><ul><li data-key="slack:C1:2026-11-27T09:00"><a href="https://keymodule.slack.com/archives/C1/p1">Open in Slack</a></li></ul></section>
     <section><h2>Papers to read</h2><ul><li data-key="paper:1"><a href="https://some-journal.example.org/paper">Paper</a></li></ul></section>
+    <section><h2>Tech and news</h2><h3>Tech and AI</h3><ul><li data-key="news:a-new-phone"><a href="https://www.theverge.com/x">Phone</a></li></ul>
+      <h3>World</h3><ul><li data-key="news:a-summit"><a href="https://www.bbc.co.uk/news/x">Summit</a></li></ul></section>
     </body></html>
     """
 
