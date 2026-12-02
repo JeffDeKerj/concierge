@@ -6,7 +6,8 @@ import OSLog
 private let log = Logger(subsystem: "local.jeffdekerj.concierge", category: "desk")
 
 /// One question a Claude Code session put to the owner while they were away,
-/// held by the session's hook (`~/.claude/hooks/nestor_desk.py`) until answered.
+/// posted by the session's hook (`~/.claude/hooks/nestor_desk.py`). Nestor only
+/// says the session is waiting; the owner answers in its window.
 struct DeskQuestion: Equatable, Identifiable {
     struct Part: Equatable {
         var question: String
@@ -93,10 +94,12 @@ final class Desk {
     /// The hooks treat an away message older than 2 hours as off, so it is said again every 30 minutes.
     static let repeatAway: TimeInterval = 1800
 
-    private(set) var waiting: [DeskQuestion] = []
+    @ObservationIgnored private var held: [DeskQuestion] = []
+    /// The questions of the last 30 minutes.
+    var waiting: [DeskQuestion] { held.filter(isFresh) }
     /// Questions already read out, so each is announced once.
     @ObservationIgnored private var announced: Set<String> = []
-    var unannounced: [DeskQuestion] { waiting.filter { !announced.contains($0.id) && isFresh($0) } }
+    var unannounced: [DeskQuestion] { waiting.filter { !announced.contains($0.id) } }
     @ObservationIgnored private var arrived: [String: Date] = [:]
     private func isFresh(_ q: DeskQuestion) -> Bool {
         Date().timeIntervalSince(arrived[q.id] ?? Date()) < Self.questionLife
@@ -131,18 +134,7 @@ final class Desk {
         away = on
         UserDefaults.standard.set(on, forKey: "deskAway")
         await postAway()
-        if !on { waiting.removeAll() }
-    }
-
-    /// Sends the owner's answer to the session that asked.
-    func answer(_ question: DeskQuestion, choices: [String: String]? = nil, text: String? = nil) async -> Bool {
-        var body: [String: Any] = ["kind": "answer", "id": question.id]
-        if let choices { body["answers"] = choices }
-        if let text { body["text"] = text }
-        let sent = await post(body)
-        if sent { waiting.removeAll { $0.id == question.id } }
-        log.notice("answer \(sent ? "sent" : "not sent", privacy: .public) to a \(question.kind.rawValue, privacy: .public) on \(question.host, privacy: .public)")
-        return sent
+        if !on { held.removeAll() }
     }
 
     private func postAway() async {
@@ -179,22 +171,22 @@ final class Desk {
         }
     }
 
-    /// A hook gives a question back to its window after 9 minutes; a hook
-    /// that was stopped never says so. Older questions are not read out.
-    static let questionLife: TimeInterval = 540
+    /// Nothing says when a question was answered in its window, so a
+    /// question counts as waiting for 30 minutes, then is dropped.
+    static let questionLife: TimeInterval = 1800
 
     /// One signed message from a hook or from Nestor itself.
     func take(_ body: [String: Any], posted: Date = Date(), now: Date = Date()) {
         switch body["kind"] as? String {
         case "question":
             guard now.timeIntervalSince(posted) < Self.questionLife,
-                  let q = DeskQuestion(body), !waiting.contains(where: { $0.id == q.id }) else { return }
-            waiting.append(q)
+                  let q = DeskQuestion(body), !held.contains(where: { $0.id == q.id }) else { return }
+            held.append(q)
             arrived[q.id] = posted
             log.notice("a \(q.kind.rawValue, privacy: .public) question from \(q.host, privacy: .public)")
             if away { onQuestion?(q) }
-        case "closed", "answer":
-            if let id = body["id"] as? String { waiting.removeAll { $0.id == id } }
+        case "closed":
+            if let id = body["id"] as? String { held.removeAll { $0.id == id } }
         default:
             break
         }

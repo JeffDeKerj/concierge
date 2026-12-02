@@ -34,52 +34,26 @@ struct DeskTalkTests {
         #expect(!DeskTalk.asksForQuestions("any questions from Thierry"))
     }
 
-    @Test func aChoiceIsHeardByNumberOrName() {
-        let options = ["Push them", "Not yet"]
-        #expect(DeskTalk.interpret("the first one", options: options) == .choice(["Push them"]))
-        #expect(DeskTalk.interpret("second", options: options) == .choice(["Not yet"]))
-        #expect(DeskTalk.interpret("not yet", options: options) == .choice(["Not yet"]))
-        #expect(DeskTalk.interpret("la deuxième", options: options) == .choice(["Not yet"]))
-        #expect(DeskTalk.interpret("one and two", options: options, multiSelect: true) == .choice(["Push them", "Not yet"]))
-        #expect(DeskTalk.interpret("skip", options: options) == .skip)
-        #expect(DeskTalk.interpret("Use the cheaper model and run it again", options: options)
-                == .text("Use the cheaper model and run it again"))
-    }
-
-    @Test func againRepeatsInsteadOfAnswering() {
-        #expect(DeskTalk.interpret("Ask again", options: ["Red", "Blue"]) == .again)
-        #expect(DeskTalk.interpret("repeat that", options: []) == .again)
-        #expect(DeskTalk.confirm("Ask again") == .again)
-        #expect(DeskTalk.confirm("Pardon?") == .again)
-    }
-
-    @Test func manyWaysOfSayingYes() {
-        for yes in ["Yup", "Absolutely", "Yes please", "Confirm", "That's right", "Go", "Perfect", "C'est ça"] {
-            #expect(DeskTalk.confirm(yes) == .yes, "\(yes)")
+    @Test func theNoticeNamesEachWaitingSessionOnce() throws {
+        func q(_ id: String, _ host: String, _ project: String) throws -> DeskQuestion {
+            try #require(DeskQuestion(["kind": "question", "id": id, "type": "reply", "host": host, "project": project,
+                                       "questions": [["question": "Shall I push it?"]]]))
         }
-    }
-
-    @Test func onlyAClearYesSends() {
-        #expect(DeskTalk.confirm("Yes, send it") == .yes)
-        #expect(DeskTalk.confirm("oui") == .yes)
-        #expect(DeskTalk.confirm("No, wait") == .no)
-        #expect(DeskTalk.confirm("hmm") == nil)
-    }
-
-    @Test func aLongQuestionIsReadFromItsLastSentences() {
-        let long = String(repeating: "Some background here. ", count: 30) + "Shall I push it?"
-        let short = DeskTalk.shortened(long)
-        #expect(short.count <= 280 && short.hasSuffix("Shall I push it?"))
+        let brain = try q("1", "mac", "code/brain"), again = try q("2", "mac", "code/brain")
+        let atlas = try q("3", "spark", "code/aop-atlas")
+        #expect(DeskTalk.notice([]) == nil)
+        #expect(DeskTalk.notice([brain, again]) == "The brain session is waiting for you.")
+        #expect(DeskTalk.notice([brain, atlas]) == "The brain session and the aop-atlas session on spark are waiting for you.")
     }
 }
 
 @MainActor
 struct DeskStaleTests {
-    @Test func aQuestionOlderThanItsHookIsNotReadOut() {
+    @Test func aQuestionOlderThanHalfAnHourIsDropped() {
         let desk = Desk()
         let body: [String: Any] = ["kind": "question", "id": "old", "type": "reply",
                                    "questions": [["question": "Which colour?", "options": []]]]
-        desk.take(body, posted: Date().addingTimeInterval(-600))
+        desk.take(body, posted: Date().addingTimeInterval(-Desk.questionLife - 60))
         #expect(desk.waiting.isEmpty)
         var fresh = body
         fresh["id"] = "new"

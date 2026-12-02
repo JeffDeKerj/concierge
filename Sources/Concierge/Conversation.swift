@@ -65,11 +65,20 @@ final class Conversation {
         }
     }
 
-    /// A session's question came in while the owner is away: read it out
-    /// now, or at the next turn of a conversation already going on.
+    /// A session is waiting for the owner while they are away: say which, once,
+    /// after any conversation going on, without listening afterwards. The
+    /// owner answers in the session's window (owner, 2026-12-02).
     func sessionAsked() {
-        guard !isActive else { return }
-        start(quickReply: true)
+        Task {
+            while isActive { try? await Task.sleep(for: .seconds(1)) }
+            guard let desk, desk.away else { return }
+            let fresh = desk.unannounced
+            guard let text = DeskTalk.notice(fresh) else { return }
+            fresh.forEach { desk.markAnnounced($0.id) }
+            state = .speaking
+            await voice.say(text, voiceID: ConciergeSettings.load().voice)
+            state = .idle
+        }
     }
 
     /// An alert from the job runner: say it, then listen for a reply when
@@ -125,10 +134,6 @@ final class Conversation {
         var context = context
         for turn in 0..<Self.maxTurns {
             guard !Task.isCancelled else { return }
-            // Sessions' questions that came in while away are read out first.
-            if let desk, desk.away, !desk.unannounced.isEmpty {
-                guard await readQuestions(desk.unannounced, settings, in: language) else { return }
-            }
             state = .listening(io.heard)
             // After an alert, only a short wait: the owner may be busy.
             let heard = (turn == 0 && firstQuestion != nil)
@@ -159,17 +164,15 @@ final class Conversation {
                 log.notice("turn \(turn, privacy: .public): away switch \(command == .away ? "on" : "off", privacy: .public)")
                 await desk.setAway(command == .away)
                 await speak(command == .away
-                    ? "Okay. While you're away, I'll read your sessions' questions to you."
-                    : "Welcome back. Your sessions will ask you in their windows again.", settings, in: .english)
+                    ? "Okay. While you're away, I'll tell you when a session is waiting for you."
+                    : "Welcome back.", settings, in: .english)
                 continue
             }
             if let desk, DeskTalk.asksForQuestions(said) {
-                if desk.waiting.isEmpty {
-                    await speak(desk.away ? "No session is waiting for you." : "No session is waiting. They only wait for me while you're away.",
-                                settings, in: .english)
-                } else {
-                    guard await readQuestions(desk.waiting, settings, in: language) else { return }
-                }
+                await speak(DeskTalk.notice(desk.waiting)
+                            ?? (desk.away ? "No session is waiting for you." : "I only keep track of sessions while you're away."),
+                            settings, in: .english)
+                desk.waiting.forEach { desk.markAnnounced($0.id) }
                 continue
             }
             switch Self.windowCommand(said) {
@@ -256,74 +259,6 @@ final class Conversation {
         }
         // The limit: say so, and how to go on, rather than vanish.
         await sayAndEnd(language.limitReached, settings, in: language)
-    }
-
-    /// Reads each question out, takes the owner's pick, says it back, and
-    /// sends it only on a yes. False when the conversation was stopped.
-    private func readQuestions(_ questions: [DeskQuestion], _ settings: ConciergeSettings, in language: Language) async -> Bool {
-        guard let desk else { return true }
-        for question in questions {
-            desk.markAnnounced(question.id)
-            guard desk.waiting.contains(where: { $0.id == question.id }) else { continue }
-            var choices: [String: String] = [:]
-            var reply = ""
-            for (index, part) in question.parts.enumerated() {
-                var understood: DeskTalk.Reply = .again
-                for _ in 0..<3 where understood == .again {
-                    await speak(DeskTalk.readOut(question, part: index), settings, in: .english)
-                    guard let heard = await io.listen(waitForSpeech: 15) else {
-                        guard !Task.isCancelled else { return false }
-                        await speak("I'll leave it in its window.", settings, in: .english)
-                        return true
-                    }
-                    understood = DeskTalk.interpret(CalledName.removed(from: heard, name: Brand.name),
-                                                    options: part.options, multiSelect: part.multiSelect)
-                }
-                switch understood {
-                case .again:
-                    reply = ""; choices = [:]
-                case .skip:
-                    reply = ""; choices = [:]
-                case .choice(let labels):
-                    choices[part.question] = labels.joined(separator: ", ")
-                    reply = labels.joined(separator: ", ")
-                case .text(let words):
-                    choices[part.question] = words
-                    reply = words
-                }
-                if reply.isEmpty { break }
-            }
-            guard !reply.isEmpty else { await speak("Skipped.", settings, in: .english); continue }
-            let shown = question.kind == .card ? choices.values.joined(separator: "; ") : reply
-            guard await confirmed(DeskTalk.confirmation(question, answer: shown), settings) else {
-                guard !Task.isCancelled else { return false }
-                await speak("Okay, not sent.", settings, in: .english)
-                continue
-            }
-            let sent = question.kind == .card
-                ? await desk.answer(question, choices: choices)
-                : await desk.answer(question, text: reply)
-            await speak(sent ? "Sent." : "I couldn't send it. It's still in its window.", settings, in: .english)
-        }
-        return true
-    }
-
-    /// Asks for a yes: says it again on "again", asks "yes or no" when
-    /// unclear, three tries in all, and says so when it gives up.
-    private func confirmed(_ question: String, _ settings: ConciergeSettings) async -> Bool {
-        await speak(question, settings, in: .english)
-        for attempt in 0..<3 {
-            guard let heard = await io.listen(waitForSpeech: 12) else { return false }
-            let answer = DeskTalk.confirm(CalledName.removed(from: heard, name: Brand.name))
-            log.notice("desk confirm: \(answer.map { "\($0)" } ?? "unclear", privacy: .public)")
-            switch answer {
-            case .yes: return true
-            case .no: return false
-            case .again: await speak(question, settings, in: .english)
-            case nil: if attempt < 2 { await speak("Sorry, I didn't catch that. Shall I send it, yes or no?", settings, in: .english) }
-            }
-        }
-        return false  // the caller says "Okay, not sent."
     }
 
     /// Says something the owner may talk over, when Settings allows that.
