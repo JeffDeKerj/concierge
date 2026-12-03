@@ -19,6 +19,8 @@ struct DeskQuestion: Equatable, Identifiable {
 
     var id: String
     var host: String
+    /// The Claude Code session that asked, so its answer in the window can drop the notice.
+    var session: String
     var project: String
     var title: String
     var kind: Kind
@@ -36,6 +38,7 @@ struct DeskQuestion: Equatable, Identifiable {
               let raw = body["questions"] as? [[String: Any]], !raw.isEmpty else { return nil }
         self.id = id
         host = body["host"] as? String ?? "mac"
+        session = body["session"] as? String ?? ""
         project = body["project"] as? String ?? ""
         title = body["title"] as? String ?? ""
         self.kind = kind
@@ -100,6 +103,12 @@ final class Desk {
     /// Questions already read out, so each is announced once.
     @ObservationIgnored private var announced: Set<String> = []
     var unannounced: [DeskQuestion] { waiting.filter { !announced.contains($0.id) } }
+    /// How long a question waits before Nestor says it, so an answer in the window comes first.
+    static let grace: TimeInterval = 60
+    /// The unannounced questions that have waited out the grace period.
+    func due(now: Date = Date()) -> [DeskQuestion] {
+        unannounced.filter { now.timeIntervalSince(arrived[$0.id] ?? now) >= Self.grace }
+    }
     @ObservationIgnored private var arrived: [String: Date] = [:]
     private func isFresh(_ q: DeskQuestion) -> Bool {
         Date().timeIntervalSince(arrived[q.id] ?? Date()) < Self.questionLife
@@ -187,6 +196,9 @@ final class Desk {
             if away { onQuestion?(q) }
         case "closed":
             if let id = body["id"] as? String { held.removeAll { $0.id == id } }
+        case "answered":
+            // The owner answered in the session's window.
+            if let session = body["session"] as? String, !session.isEmpty { held.removeAll { $0.session == session } }
         default:
             break
         }

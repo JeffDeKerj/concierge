@@ -31,6 +31,11 @@ enum DeskTalk {
 
     // MARK: Saying which sessions wait
 
+    /// Input this recent means the owner is at the Mac and can see the window.
+    static let presentWithin: TimeInterval = 120
+
+    static func ownerAtMac(idle: TimeInterval) -> Bool { idle < presentWithin }
+
     /// "The brain session is waiting for you." or "The brain session and the
     /// atlas session on spark are waiting for you." Each session named once.
     static func notice(_ questions: [DeskQuestion]) -> String? {

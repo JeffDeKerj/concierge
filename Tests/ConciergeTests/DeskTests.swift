@@ -62,4 +62,27 @@ struct DeskStaleTests {
         desk.take(["kind": "closed", "id": "new"])
         #expect(desk.waiting.isEmpty)
     }
+
+    @Test func anAnswerInTheWindowDropsTheSessionsQuestions() {
+        let desk = Desk()
+        func ask(_ id: String, _ session: String, ago: TimeInterval) {
+            desk.take(["kind": "question", "id": id, "type": "reply", "session": session,
+                       "questions": [["question": "Push it?"]]], posted: Date().addingTimeInterval(-ago))
+        }
+        ask("a", "s1", ago: 90)
+        ask("b", "s2", ago: 90)
+        ask("c", "s3", ago: 10)
+        #expect(desk.due().map(\.id) == ["a", "b"])  // c is still in its grace period
+        desk.take(["kind": "answered", "session": "s1"])
+        #expect(desk.waiting.map(\.id) == ["b", "c"])
+        desk.take(["kind": "answered", "session": ""])
+        #expect(desk.waiting.count == 2)
+    }
+}
+
+struct DeskPresenceTests {
+    @Test func recentInputMeansTheOwnerIsAtTheMac() {
+        #expect(DeskTalk.ownerAtMac(idle: 5))
+        #expect(!DeskTalk.ownerAtMac(idle: 600))
+    }
 }
