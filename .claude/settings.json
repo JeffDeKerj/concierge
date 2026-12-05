@@ -77,7 +77,8 @@
       "Bash(/usr/bin/python3 -I /Users/jeffdekerj/code/swift/concierge/Scripts/sessions.py:*)"
     ],
     "additionalDirectories": [
-      "/Users/jeffdekerj/obsidian/Biochem Data Extraction/digests"
+      "/Users/jeffdekerj/obsidian/Biochem Data Extraction/digests",
+      "/Users/jeffdekerj/obsidian/News/digests"
     ],
     "deny": [
       "Read(~/Documents/Personal/Finance/**/accounts.local*)",
