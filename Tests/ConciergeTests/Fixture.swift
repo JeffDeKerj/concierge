@@ -6,7 +6,15 @@ enum Fixture {
     static var project: URL { Paths.project }
     static var briefings: URL { Paths.briefings }
 
+    struct NotThroughTestScript: Error, CustomStringConvertible {
+        var description: String { "Run the tests with Scripts/test.sh: without CONCIERGE_DIR they would wipe the real briefings/." }
+    }
+
+    /// A bare `swift test` points Paths at the real project, whose briefings/
+    /// reset() deletes. Refuse unless Scripts/test.sh set a throwaway folder.
     static func reset() throws {
+        guard let dir = ProcessInfo.processInfo.environment["CONCIERGE_DIR"], !dir.isEmpty,
+              project.path != "/Users/jeffdekerj/code/swift/concierge" else { throw NotThroughTestScript() }
         try? FileManager.default.removeItem(at: briefings)
         try FileManager.default.createDirectory(at: briefings, withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: project.appendingPathComponent("stub-mode"))

@@ -7,6 +7,10 @@ Traps and non-obvious constraints, one bullet each.
   Testing framework path from `Scripts/swift-build-flags.sh`, so run tests
   through `Scripts/test.sh`. There is no XCTest in the Command Line Tools;
   tests are Swift Testing.
+- **A bare `swift test` once wiped the real `briefings/`** (2026-12-12): without
+  `CONCIERGE_DIR` the tests point at this folder and the fixture deletes it.
+  Past pages, `runs.jsonl` and `dismissed.json` were lost, with no backup.
+  The fixture now refuses to run unless `Scripts/test.sh` set a throwaway folder.
 - **The CLI must be logged in.** The app runs the standalone `~/.local/bin/claude`.
   Logged out, both Refresh and the follow-up fail with an authentication line
   in red; `claude auth login` in a terminal fixes it. Logged in, the CLI also
