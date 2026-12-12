@@ -80,9 +80,20 @@ struct DeskStaleTests {
     }
 }
 
+@MainActor
 struct DeskPresenceTests {
-    @Test func recentInputMeansTheOwnerIsAtTheMac() {
-        #expect(DeskTalk.ownerAtMac(idle: 5))
-        #expect(!DeskTalk.ownerAtMac(idle: 600))
+    /// A question from a step that has no window, such as "under-way:" ones
+    /// from spark, is said once its grace passes. Only an "answered" message
+    /// from that same session keeps it quiet.
+    @Test func onlyTheAskingSessionsAnswerKeepsANoticeQuiet() {
+        let desk = Desk()
+        for (id, session) in [("u", "under-way:test"), ("w", "s-window")] {
+            desk.take(["kind": "question", "id": id, "type": "reply", "session": session, "host": "spark",
+                       "project": "experiments-ai", "questions": [["question": "Blocked?"]]],
+                      posted: Date().addingTimeInterval(-90))
+        }
+        desk.take(["kind": "answered", "session": "s-window"])
+        #expect(desk.due().map(\.id) == ["u"])
+        #expect(DeskTalk.notice(desk.due()) != nil)
     }
 }

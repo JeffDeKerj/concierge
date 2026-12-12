@@ -67,8 +67,9 @@ final class Conversation {
 
     /// A session is waiting for the owner while they are away: say which, once,
     /// after any conversation going on, without listening afterwards. The
-    /// owner answers in the session's window (owner, 2026-12-02). Quiet when
-    /// they answered there within the grace period, or are at the Mac.
+    /// owner answers in the session's window (owner, 2026-12-02). Quiet only
+    /// when they answered in that session within the grace period: input
+    /// elsewhere on the Mac does not count (owner, 2026-12-12).
     func sessionAsked() {
         Task {
             try? await Task.sleep(for: .seconds(Desk.grace + 1))
@@ -76,17 +77,11 @@ final class Conversation {
             guard let desk, desk.away else { return }
             let due = desk.due()
             due.forEach { desk.markAnnounced($0.id) }
-            guard !DeskTalk.ownerAtMac(idle: Self.idleSeconds()),
-                  let text = DeskTalk.notice(due) else { return }
+            guard let text = DeskTalk.notice(due) else { return }
             state = .speaking
             await voice.say(text, voiceID: ConciergeSettings.load().voice)
             state = .idle
         }
-    }
-
-    /// Seconds since the last key press, click or mouse move. Needs no permission.
-    static func idleSeconds() -> TimeInterval {
-        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
     }
 
     /// An alert from the job runner: say it, then listen for a reply when
