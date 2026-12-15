@@ -78,7 +78,8 @@
     ],
     "additionalDirectories": [
       "/Users/jeffdekerj/obsidian/Biochem Data Extraction/digests",
-      "/Users/jeffdekerj/obsidian/News/digests"
+      "/Users/jeffdekerj/obsidian/News/digests",
+      "/Users/jeffdekerj/mnt/mit_dgx/keymodule/code/experiments-ai/reaction-extract/out/nightly"
     ],
     "deny": [
       "Read(~/Documents/Personal/Finance/**/accounts.local*)",
