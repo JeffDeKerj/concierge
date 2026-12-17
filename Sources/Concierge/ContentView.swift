@@ -52,6 +52,7 @@ struct ContentView: View {
 
             Divider()
             CostLine()
+            MuteBar()
             VoiceStrip()
             FollowUpPanel()
         }
@@ -230,6 +231,47 @@ struct SilenceButton: View {
     private func change(_ edit: (inout ConciergeSettings) -> Void) {
         ConciergeSettings.update(edit)
         s = ConciergeSettings.load()
+    }
+}
+
+/// A wide button to mute Nestor at once, for a meeting: it stops what is
+/// being said and keeps Nestor silent until tomorrow, or until unmuted.
+struct MuteBar: View {
+    @Environment(Conversation.self) private var talk
+    @State private var s = ConciergeSettings.load()
+
+    var body: some View {
+        let muted = s.isSilenced()
+        Button {
+            if muted {
+                ConciergeSettings.update { $0.silence(until: nil) }
+            } else {
+                talk.stop()
+                ConciergeSettings.update { $0.silence(until: Silence.untilTomorrow()) }
+            }
+            s = ConciergeSettings.load()
+        } label: {
+            Label(muted ? "Muted until tomorrow. Click to unmute" : "Mute \(Brand.name)",
+                  systemImage: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.title3.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(muted ? .white : .primary)
+        .background(muted ? Color.red.opacity(0.55) : Color.white.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .help(muted ? "Let \(Brand.name) speak again" : "Stop \(Brand.name) talking until tomorrow")
+        .accessibilityIdentifier("mute.bar")
+        .onReceive(NotificationCenter.default.publisher(for: ConciergeSettings.changed)) { _ in
+            s = ConciergeSettings.load()
+        }
+        // A silence ends by the clock.
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in
+            s = ConciergeSettings.load()
+        }
     }
 }
 
