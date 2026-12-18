@@ -53,7 +53,7 @@ final class WakeListener {
             guard await authorised() else { return }
             while true {
                 let s = ConciergeSettings.load()
-                let on = s.wakeWord && !s.isSilenced()
+                let on = s.wakeWord && !s.keepsQuiet()
                 keepEngine(on)
                 if !conversation.isActive { io.followMicrophoneChoice() }
                 follow(s)

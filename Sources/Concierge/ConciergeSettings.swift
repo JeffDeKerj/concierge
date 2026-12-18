@@ -29,8 +29,10 @@ struct ConciergeSettings: Codable, Equatable {
     var speak = true
     /// An `AVSpeechSynthesisVoice` identifier; empty means the best English voice.
     var voice = ""
+    /// Outside these hours Nestor says nothing by itself and does not listen
+    /// for its name: it can be loud, above all at night (owner, 2026-12-18).
     var speakFrom = "08:30"
-    var speakTo = "21:00"
+    var speakTo = "17:00"
     /// Stay quiet while an event of today's agenda is on.
     var quietInEvents = true
     /// Local "YYYY-MM-DDTHH:MM": nothing is said before then.
@@ -102,6 +104,28 @@ struct ConciergeSettings: Codable, Equatable {
     func isSilenced(at now: Date = Date()) -> Bool {
         guard let until = silenceUntil.flatMap(Self.minuteFormat.date(from:)) else { return false }
         return now < until
+    }
+
+    /// Within `speakFrom` to `speakTo` on the Mac's clock. A time that cannot
+    /// be read leaves that end open.
+    func inSpeakingHours(at now: Date = Date()) -> Bool {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let minute = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        let from = Self.minutes(speakFrom) ?? 0
+        let to = Self.minutes(speakTo) ?? 24 * 60
+        return from <= minute && minute < to
+    }
+
+    /// Nestor keeps quiet: muted, or outside the speaking hours. A click on
+    /// its face still starts a conversation.
+    func keepsQuiet(at now: Date = Date()) -> Bool {
+        isSilenced(at: now) || !inSpeakingHours(at: now)
+    }
+
+    private static func minutes(_ hhmm: String) -> Int? {
+        let parts = hhmm.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2, (0...24).contains(parts[0]), (0..<60).contains(parts[1]) else { return nil }
+        return parts[0] * 60 + parts[1]
     }
 
     mutating func silence(until date: Date?) {
@@ -189,6 +213,8 @@ struct SettingsView: View {
                     Text("and")
                     TextField("To", text: $s.speakTo).labelsHidden().frame(width: 56)
                 }
+                Text("Outside these hours \(Brand.name) says nothing by itself and does not listen for its name. Click its face to talk anyway.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Picker("Language of conversations", selection: $s.language) {
                     ForEach(Language.allCases) { Text($0.name).tag($0.rawValue) }
                 }

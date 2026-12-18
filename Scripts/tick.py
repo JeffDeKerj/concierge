@@ -35,7 +35,7 @@ DEFAULTS = dict(pausedOn=None, morning=True, morningAt="07:20", morningModel="so
                 morningRetryMinutes=30, checks=True, checkEveryMinutes=120, checkFrom="09:00",
                 checkTo="19:00", prep=True, prepMinutes=30, wrapup=True, wrapupAt="18:30",
                 notifyMac=True, notifyPhone=True, checkModel="haiku", prepModel="sonnet",
-                wrapupModel="sonnet", speak=True, voice="", speakFrom="08:30", speakTo="21:00",
+                wrapupModel="sonnet", speak=True, voice="", speakFrom="08:30", speakTo="17:00",
                 quietInEvents=True, silenceUntil=None,
                 papersModel="gemini-4-hydrogen-high", news=True)
 DIGESTS = Path(os.environ.get("CONCIERGE_DIGESTS",

@@ -226,7 +226,7 @@ struct SilenceButton: View {
         }
     }
 
-    private var quiet: Bool { !s.speak || s.isSilenced() }
+    private var quiet: Bool { !s.speak || s.keepsQuiet() }
 
     private func change(_ edit: (inout ConciergeSettings) -> Void) {
         ConciergeSettings.update(edit)
@@ -327,7 +327,7 @@ struct FaceButton: View {
     @Environment(Hearing.self) private var hearing
     @State private var hovered = false
     @State private var s = ConciergeSettings.load()
-    private var silenced: Bool { s.isSilenced() }
+    private var silenced: Bool { s.keepsQuiet() }
 
     var body: some View {
         Button {
@@ -347,7 +347,7 @@ struct FaceButton: View {
         .background(PlaceProbe { x in
             if abs((place.restX ?? -1) - x) > 0.5 { place.restX = x }
         })
-        .help(talk.isActive ? "Stop the conversation" : silenced ? "\(Brand.name) is silenced. Click to talk anyway (⌘T)"
+        .help(talk.isActive ? "Stop the conversation" : silenced ? "\(Brand.name) is quiet. Click to talk anyway (⌘T)"
               : hearing.words ?? "Talk to \(Brand.name) (⌘T)")
         .keyboardShortcut("t", modifiers: .command)
         .accessibilityLabel(talk.isActive ? "Stop talking" : "Talk to \(Brand.name)")

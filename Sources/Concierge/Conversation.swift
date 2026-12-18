@@ -75,8 +75,8 @@ final class Conversation {
             try? await Task.sleep(for: .seconds(Desk.grace + 1))
             while isActive { try? await Task.sleep(for: .seconds(1)) }
             guard let desk, desk.away else { return }
-            // Muted: the notice waits; asking for the questions still says it.
-            guard !ConciergeSettings.load().isSilenced() else { return }
+            // Muted or after hours: the notice waits; asking for the questions still says it.
+            guard !ConciergeSettings.load().keepsQuiet() else { return }
             let due = desk.due()
             due.forEach { desk.markAnnounced($0.id) }
             guard let text = DeskTalk.notice(due) else { return }
@@ -89,8 +89,8 @@ final class Conversation {
     /// An alert from the job runner: say it, then listen for a reply when
     /// the owner wants that. Waits for a conversation already going on.
     func alert(_ text: String, listen: Bool) {
-        // Muted after the job runner decided to speak.
-        guard !ConciergeSettings.load().isSilenced() else { return }
+        // Muted, or out of hours, after the job runner decided to speak.
+        guard !ConciergeSettings.load().keepsQuiet() else { return }
         if !listen || isActive {
             Task {
                 while isActive { try? await Task.sleep(for: .seconds(1)) }
