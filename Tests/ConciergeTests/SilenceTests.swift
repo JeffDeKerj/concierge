@@ -30,6 +30,16 @@ struct SilenceTests {
         #expect(!open.keepsQuiet(at: at(23)))
     }
 
+    @Test func theMuteButtonHoldsUntilUnmuted() {
+        var s = ConciergeSettings()
+        let now = Date()
+        s.silence(until: Silence.untilUnmuted)
+        #expect(Silence.isUntilUnmuted(s.silenceUntil))
+        #expect(s.isSilenced(at: now.addingTimeInterval(400 * 86400)))
+        s.silence(until: nil)
+        #expect(!s.isSilenced(at: now))
+    }
+
     @Test func untilTomorrowEndsAtMidnight() {
         let now = Date()
         let end = Silence.untilTomorrow(from: now)

@@ -28,6 +28,9 @@ class MaySpeak(unittest.TestCase):
         self.assertFalse(tick.may_speak(settings(), NOON.replace(hour=22), []))
         self.assertFalse(tick.may_speak(settings(), NOON.replace(hour=17, minute=30), []))
 
+    def test_muted_until_unmuted(self):
+        self.assertFalse(tick.may_speak(settings(silenceUntil="9999-12-31T23:59"), NOON, []))
+
     def test_silenced_until_later(self):
         self.assertFalse(tick.may_speak(settings(silenceUntil="2026-11-26T13:00"), NOON, []))
 

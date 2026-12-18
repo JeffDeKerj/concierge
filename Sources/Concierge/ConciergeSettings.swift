@@ -146,6 +146,10 @@ enum Silence {
     static func untilTomorrow(from now: Date = Date()) -> Date {
         Calendar.current.startOfDay(for: now).addingTimeInterval(86400)
     }
+    /// The big mute button: silent until the owner unmutes (owner,
+    /// 2026-12-18). Stored as a date so the job runner reads it like any other.
+    static let untilUnmuted = ConciergeSettings.minuteFormat.date(from: "9999-12-31T23:59")!
+    static func isUntilUnmuted(_ until: String?) -> Bool { until?.hasPrefix("9999") == true }
 }
 
 struct SettingsView: View {
@@ -265,7 +269,8 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     if s.isSilenced() {
-                        Text("Silenced until \(s.silenceUntil ?? "")".replacingOccurrences(of: "T", with: " "))
+                        Text(Silence.isUntilUnmuted(s.silenceUntil) ? "Muted until you unmute"
+                             : "Silenced until \(s.silenceUntil ?? "")".replacingOccurrences(of: "T", with: " "))
                         Spacer()
                         Button("Speak again") { s.silence(until: nil) }
                     } else {
@@ -285,6 +290,12 @@ struct SettingsView: View {
             frenchHere = Language.french.isOnThisMac
         }
         .onChange(of: s) { _, new in new.save() }
+        // The mute button, or a spoken language change, saved meanwhile: take
+        // it in, or the next change here would save the old copy over it.
+        .onReceive(NotificationCenter.default.publisher(for: ConciergeSettings.changed)) { _ in
+            let saved = ConciergeSettings.load()
+            if saved != s { s = saved }
+        }
         // Asked here, not in the row: a row that shows nothing yet never
         // appears, so a task on it would never run.
         .task { await frenchDownload.refresh() }

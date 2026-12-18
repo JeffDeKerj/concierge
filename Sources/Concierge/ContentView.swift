@@ -206,7 +206,7 @@ struct SilenceButton: View {
     var body: some View {
         Menu {
             if s.isSilenced() {
-                Button("Speak again") { change { $0.silence(until: nil) } }
+                Button(Silence.isUntilUnmuted(s.silenceUntil) ? "Unmute" : "Speak again") { change { $0.silence(until: nil) } }
             } else {
                 Button("Silence for 1 hour") { change { $0.silence(until: Silence.forAnHour()) } }
                 Button("Silence until tomorrow") { change { $0.silence(until: Silence.untilTomorrow()) } }
@@ -234,8 +234,8 @@ struct SilenceButton: View {
     }
 }
 
-/// A wide button to mute Nestor at once, for a meeting: it stops what is
-/// being said and keeps Nestor silent until tomorrow, or until unmuted.
+/// A wide button to mute Nestor at once: it stops what is being said and
+/// keeps Nestor silent until unmuted.
 struct MuteBar: View {
     @Environment(Conversation.self) private var talk
     @State private var s = ConciergeSettings.load()
@@ -247,11 +247,11 @@ struct MuteBar: View {
                 ConciergeSettings.update { $0.silence(until: nil) }
             } else {
                 talk.stop()
-                ConciergeSettings.update { $0.silence(until: Silence.untilTomorrow()) }
+                ConciergeSettings.update { $0.silence(until: Silence.untilUnmuted) }
             }
             s = ConciergeSettings.load()
         } label: {
-            Label(muted ? "Muted until tomorrow. Click to unmute" : "Mute \(Brand.name)",
+            Label(muted ? "Muted. Click to unmute" : "Mute \(Brand.name)",
                   systemImage: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.title3.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -263,7 +263,7 @@ struct MuteBar: View {
                     in: RoundedRectangle(cornerRadius: 8))
         .padding(.horizontal, 12)
         .padding(.top, 8)
-        .help(muted ? "Let \(Brand.name) speak again" : "Stop \(Brand.name) talking until tomorrow")
+        .help(muted ? "Let \(Brand.name) speak again" : "Stop \(Brand.name) talking until you unmute it")
         .accessibilityIdentifier("mute.bar")
         .onReceive(NotificationCenter.default.publisher(for: ConciergeSettings.changed)) { _ in
             s = ConciergeSettings.load()
