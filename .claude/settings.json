@@ -74,12 +74,16 @@
       "WebFetch(domain:api.openalex.org)",
       "WebFetch(domain:digital-chemistry.io)",
       "WebFetch(domain:www.digital-chemistry.io)",
-      "Bash(/usr/bin/python3 -I /Users/jeffdekerj/code/swift/concierge/Scripts/sessions.py:*)"
+      "Bash(/usr/bin/python3 -I /Users/jeffdekerj/code/swift/concierge/Scripts/sessions.py:*)",
+      "Bash(python3 -I Scripts/host.py)",
+      "Bash(/usr/bin/google-chrome --headless=new:*)",
+      "Bash(\"/usr/bin/google-chrome\" --headless=new:*)"
     ],
     "additionalDirectories": [
       "/Users/jeffdekerj/obsidian/Biochem Data Extraction/digests",
       "/Users/jeffdekerj/obsidian/News/digests",
-      "/Users/jeffdekerj/mnt/mit_dgx/keymodule/code/experiments-ai/reaction-extract/out/nightly"
+      "/Users/jeffdekerj/mnt/mit_dgx/keymodule/code/experiments-ai/reaction-extract/out/nightly",
+      "/home/mit/keymodule/code/experiments-ai/reaction-extract/out/nightly"
     ],
     "deny": [
       "Read(~/Documents/Personal/Finance/**/accounts.local*)",

@@ -28,3 +28,6 @@ Resources/AppIcon.iconset/
 # macOS
 .DS_Store
 __pycache__/
+
+# Test runs on this host
+.local-runs/
