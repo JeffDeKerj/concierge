@@ -13,7 +13,9 @@ and systemd pass no shell environment.
   CONCIERGE_NIGHTLY        folder of Keymodule's reaction nightly reports
   CONCIERGE_CHROME         Chrome binary for the page check
   CONCIERGE_WHATSAPP       1 or 0: whether this host has the WhatsApp tools
-  CONCIERGE_RUNNER         1 on the host that runs the jobs, 0 elsewhere
+  CONCIERGE_RUNNER         1 on the host that runs the jobs, 0 elsewhere (default: the
+                           Mac is the runner, spark is not)
+  CONCIERGE_JOB_PREFIX     put in front of each claude job by tick.py (spark: srun ...)
 """
 from __future__ import annotations
 
@@ -78,7 +80,7 @@ def host_info(platform: str, home: Path, env: Mapping[str, str], now: dt.datetim
     yesterday = start - dt.timedelta(days=1)
     return {
         "host": "mac" if mac else "spark",
-        "runner": flag(env.get("CONCIERGE_RUNNER"), False),
+        "runner": flag(env.get("CONCIERGE_RUNNER"), mac),
         "briefings": str(root / "briefings"),
         "whatsapp": flag(env.get("CONCIERGE_WHATSAPP"), mac),
         "digests": path("CONCIERGE_DIGESTS", home / "obsidian/Biochem Data Extraction/digests", mac),

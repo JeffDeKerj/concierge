@@ -48,9 +48,11 @@ class HostInfo(unittest.TestCase):
         self.assertTrue(i["whatsapp"] and i["runner"])
         self.assertEqual((i["digests"], i["chrome"]), ("/d", "/c"))
 
-    def test_not_the_runner_by_default(self):
-        self.assertFalse(info("darwin")["runner"])
+    def test_the_mac_runs_by_default_spark_does_not(self):
+        self.assertTrue(info("darwin")["runner"])
+        self.assertFalse(info("linux")["runner"])
         self.assertFalse(info("darwin", {"CONCIERGE_RUNNER": "0"})["runner"])
+        self.assertTrue(info("linux", {"CONCIERGE_RUNNER": "1"})["runner"])
 
     def test_dates(self):
         i = info("linux")

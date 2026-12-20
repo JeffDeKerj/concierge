@@ -165,9 +165,41 @@ class Notify(unittest.TestCase):
         said = []
         quiet = settings(notifyMac=False, notifyPhone=False)
         record = lambda s, text: said.append(text)
-        tick.notify(quiet, [{"title": "x", "notify": False}], NOON, [], speaker=record)
-        tick.notify(quiet, [{"title": "y", "notify": True}], NOON, [], speaker=record)
+        tick.notify(quiet, [{"title": "x", "notify": False}], NOON, [], speaker=record, mac=True)
+        tick.notify(quiet, [{"title": "y", "notify": True}], NOON, [], speaker=record, mac=True)
         self.assertEqual(said, ["y."])
+
+    def calls(self, mac):
+        got = []
+        tick.notify(settings(), [{"title": "y", "notify": True}], NOON, [], mac=mac,
+                    speaker=lambda s, text: got.append(("say", text)),
+                    banner=lambda title: got.append(("banner", title)),
+                    pusher=lambda title: got.append(("phone", title)))
+        return got
+
+    def test_mac_gets_banner_voice_and_phone(self):
+        self.assertEqual(self.calls(True), [("banner", "y"), ("phone", "y"), ("say", "y.")])
+
+    def test_spark_only_tells_the_phone(self):
+        self.assertEqual(self.calls(False), [("phone", "y")])
+
+
+class Awake(unittest.TestCase):
+    def test_spark_never_waits_for_a_wake(self):
+        self.assertTrue(tick.awake(mac=False, probe=lambda: self.fail("probed")))
+
+    def test_mac_asks_pmset(self):
+        self.assertFalse(tick.awake(mac=True, probe=lambda: False))
+
+
+class JobCommand(unittest.TestCase):
+    def test_plain(self):
+        self.assertEqual(tick.job_command([], "/briefing", "sonnet", "claude")[:3], ["claude", "-p", "/briefing"])
+
+    def test_behind_slurm(self):
+        cmd = tick.job_command(["srun", "--quiet"], "/concierge-check", "haiku", "claude")
+        self.assertEqual(cmd[:4], ["srun", "--quiet", "claude", "-p"])
+        self.assertIn("--no-session-persistence", cmd)
 
 
 if __name__ == "__main__":

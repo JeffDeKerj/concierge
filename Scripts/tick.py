@@ -1,6 +1,11 @@
 """Run Concierge's daytime jobs when they are due. launchd starts this every
-15 minutes (Scripts/com.concierge.tick.plist). It reads briefings/settings.json
-itself, so a job that is switched off or paused costs no tokens.
+15 minutes on the Mac (Scripts/com.concierge.tick.plist), and a systemd timer on
+spark (Scripts/concierge-tick.timer). It reads briefings/settings.json itself, so a
+job that is switched off or paused costs no tokens.
+
+Only the runner runs jobs: the Mac by default, spark only when its `.env` says
+CONCIERGE_RUNNER=1 (docs/takeover.md). What differs between the hosts comes from
+Scripts/host.py.
 
 Jobs, each a Claude Code skill run headless in the project folder:
   briefing          the morning page, when today's is not written yet
@@ -19,6 +24,8 @@ import fcntl
 import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -27,10 +34,19 @@ from html import escape, unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # host.py, also under python3 -I
+import host  # noqa: E402
+
 ROOT = Path(os.environ.get("CONCIERGE_DIR", Path(__file__).resolve().parent.parent))
 B = ROOT / "briefings"
-CLAUDE = os.environ.get("CONCIERGE_CLAUDE_BIN", str(Path.home() / ".local/bin/claude"))
-NTFY = os.environ.get("CONCIERGE_NTFY", "https://apps.tailf7bf45.ts.net:31443/concierge")
+ENV = host.environment(ROOT)
+HOST = host.host_info(sys.platform, Path.home(), ENV, dt.datetime.now(), root=ROOT)
+MAC = sys.platform == "darwin"
+CLAUDE = ENV.get("CONCIERGE_CLAUDE_BIN") or shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+# Put in front of every claude job, e.g. spark's Slurm queue:
+# CONCIERGE_JOB_PREFIX=srun --quiet -p adhoc -t 25 -c 1 --mem 2G -J nestor
+JOB_PREFIX = shlex.split(ENV.get("CONCIERGE_JOB_PREFIX", ""))
+NTFY = ENV.get("CONCIERGE_NTFY", "https://apps.tailf7bf45.ts.net:31443/concierge")
 DEFAULTS = dict(pausedOn=None, morning=True, morningAt="07:20", morningModel="sonnet", morningTries=3,
                 morningRetryMinutes=30, checks=True, checkEveryMinutes=120, checkFrom="09:00",
                 checkTo="19:00", prep=True, prepMinutes=30, wrapup=True, wrapupAt="18:30",
@@ -38,10 +54,9 @@ DEFAULTS = dict(pausedOn=None, morning=True, morningAt="07:20", morningModel="so
                 wrapupModel="sonnet", speak=True, voice="", speakFrom="08:30", speakTo="17:00",
                 quietInEvents=True, silenceUntil=None,
                 papersModel="gemini-4-hydrogen-high", news=True)
-DIGESTS = Path(os.environ.get("CONCIERGE_DIGESTS",
-                              Path.home() / "obsidian/Biochem Data Extraction/digests"))
+DIGESTS = Path(HOST["digests"]) if HOST["digests"] else None
 RUN_LIMIT = 1200  # seconds of clock time a job may take, sleep included
-NEWS = Path(os.environ.get("CONCIERGE_NEWS", Path.home() / "code/gemini-tasks/news-digest/run.sh"))
+NEWS = Path(HOST["newsScript"]) if HOST["newsScript"] else None
 NEWS_LIMIT = 900
 NAME = "Nestor"  # what the owner calls it: the title of every notification
 APP = os.environ.get("CONCIERGE_APP")  # set by the app's --tick launcher
@@ -127,6 +142,11 @@ def full_wake(systemstate: str) -> bool:
     return line is None or "Graphics" in line  # unknown output: do not block the jobs
 
 
+def awake(mac: bool = MAC, probe=None) -> bool:
+    """Whether to run now: only a Mac can be in a dark wake."""
+    return not mac or (probe or mac_awake)()
+
+
 def mac_awake() -> bool:
     try:
         out = subprocess.run(["pmset", "-g", "systemstate"], capture_output=True, text=True, timeout=10)
@@ -155,7 +175,7 @@ def fetch_news(s: dict) -> None:
     """Before the morning page: today's news digest, written by Antigravity on
     the owner's sign-in. It skips at once when today's is there, and a missing
     digest only leaves the page's news section out."""
-    if not s["news"] or not NEWS.is_file():
+    if not s["news"] or not NEWS or not NEWS.is_file():
         return
     try:
         run_until([str(NEWS)], NEWS_LIMIT, env={**os.environ, "NEWS_TRIES": "2"})
@@ -163,11 +183,16 @@ def fetch_news(s: dict) -> None:
         pass
 
 
+def job_command(prefix: list, prompt: str, model: str, claude: str = CLAUDE) -> list:
+    """The command line of one headless job, behind the host's prefix. Pure, for tests."""
+    return [*prefix, claude, "-p", prompt, "--output-format", "json", "--model", model,
+            # Unsaved, so the app's question box keeps resuming its own conversation.
+            "--no-session-persistence"]
+
+
 def run(kind: str, prompt: str, model: str) -> None:
     try:
-        stdout = run_until([CLAUDE, "-p", prompt, "--output-format", "json", "--model", model,
-                            # Unsaved, so the app's question box keeps resuming its own conversation.
-                            "--no-session-persistence"], RUN_LIMIT,
+        stdout = run_until(job_command(JOB_PREFIX, prompt, model), RUN_LIMIT,
                            cwd=ROOT,
                            # Nestor's own run: the desk hook leaves it alone.
                            env={**os.environ, "NESTOR_RUN": "1"})
@@ -312,18 +337,23 @@ def check_signin(s: dict, state: dict, now: dt.datetime, updates_path: Path, age
     notify(s, [entry], now, agenda)
 
 
+def mac_banner(title: str) -> None:
+    script = f"display notification {json.dumps(title)} with title {json.dumps(NAME)}"
+    subprocess.run(["osascript", "-e", script], capture_output=True)
+
+
 def notify(s: dict, entries: list, now: dt.datetime | None = None, agenda: list | None = None,
-           speaker=None) -> None:
+           speaker=None, mac: bool = MAC, banner=None, pusher=None) -> None:
+    """Banners and the voice on the Mac only; the phone from either host."""
     entries = [e for e in entries if e.get("notify")]
     for e in entries:
         title = str(e.get("title", NAME))[:120]
-        if s["notifyMac"]:
-            script = f"display notification {json.dumps(title)} with title {json.dumps(NAME)}"
-            subprocess.run(["osascript", "-e", script], capture_output=True)
+        if mac and s["notifyMac"]:
+            (banner or mac_banner)(title)
         if s["notifyPhone"]:
-            push(title)
+            (pusher or push)(title)
     # Spoken last: the banners show at once, the voice takes a few seconds.
-    if entries and may_speak(s, now or dt.datetime.now(), agenda or []):
+    if mac and entries and may_speak(s, now or dt.datetime.now(), agenda or []):
         try:
             (speaker or say)(s, spoken(entries))
         except (OSError, subprocess.SubprocessError):
@@ -340,7 +370,7 @@ def gone(title: str) -> re.Pattern:
 PAPERS_GONE = gone("Papers to read")
 MIT_GONE = gone("Yesterday in the MIT group")
 PAPER = re.compile(r"^- \*\*(?P<title>[^*]+)\*\*.*?\]\((?P<url>https?://[^)\s]+)\)", re.M)
-AGY = os.environ.get("CONCIERGE_AGY", "/opt/homebrew/bin/agy")
+AGY = ENV.get("CONCIERGE_AGY") or shutil.which("agy") or "/opt/homebrew/bin/agy"
 AGY_LIMIT = 300
 AGY_PROMPT = (
     "From the digest below, pick the three papers most relevant to extracting bioactivity data "
@@ -485,7 +515,7 @@ def fill_stopped_papers(page: Path, model: str) -> None:
     Antigravity write it, or failing that list the digest's titles."""
     try:
         html = page.read_text()
-        if not PAPERS_GONE.search(html):
+        if not DIGESTS or not PAPERS_GONE.search(html):
             return
         digest = max(DIGESTS.glob("*.md"), key=lambda f: f.stat().st_mtime).read_text()
     except (OSError, ValueError):
@@ -498,7 +528,11 @@ def fill_stopped_papers(page: Path, model: str) -> None:
 
 
 def main() -> int:
-    if not B.is_dir() or not mac_awake():
+    if not HOST["runner"]:
+        print(f"{dt.datetime.now():%Y-%m-%d %H:%M} not the runner on {HOST['host']}: "
+              "CONCIERGE_RUNNER=1 in .env makes it one (docs/takeover.md)", flush=True)
+        return 0
+    if not B.is_dir() or not awake():
         return 0
     s = {**DEFAULTS, **read_json(B / "settings.json", {})}
     lock = open(B / ".tick.lock", "w")
