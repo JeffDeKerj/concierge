@@ -1,0 +1,16 @@
+# Nestor's job runner on spark (the Mac uses Scripts/com.concierge.tick.plist).
+# It runs every 15 minutes but does nothing unless .env has CONCIERGE_RUNNER=1:
+# spark is the stand-in, the Mac the runner (docs/takeover.md).
+# Install: ln -sf ~/code/concierge/Scripts/concierge-tick.{service,timer} ~/.config/systemd/user/
+#          systemctl --user daemon-reload && systemctl --user enable --now concierge-tick.timer
+[Unit]
+Description=Nestor job runner tick (Concierge)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/code/concierge
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TZ=Europe/London
+ExecStart=/usr/bin/python3 -I %h/code/concierge/Scripts/tick.py
+# A morning page may take 20 minutes; tick.py stops its own jobs then.
+TimeoutStartSec=1800

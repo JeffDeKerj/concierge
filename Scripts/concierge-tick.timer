@@ -1,0 +1,11 @@
+[Unit]
+Description=Nestor job runner tick every 15 minutes (Concierge)
+
+[Timer]
+OnCalendar=*:0/15
+# After a boot, a missed tick runs at once: the morning page comes at the first
+# tick after spark starts.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

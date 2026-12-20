@@ -17,6 +17,9 @@ xcuserdata/
 Concierge.app/
 *.app/
 
+# Host settings: copy env.spark.example on spark (docs/takeover.md)
+.env
+
 # Local tool state and scratch
 .codex/
 *.pid
