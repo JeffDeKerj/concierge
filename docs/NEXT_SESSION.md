@@ -28,7 +28,15 @@ no longer sees the morning build: the job runner runs with
 
 ## Next picks
 
-Ordered by the biggest gain. Picks 1 to 4 can be built without the owner.
+Ordered by the biggest gain. Picks 0 to 4 can be built without the owner.
+
+0. **Make spark able to take over the jobs** (owner, 2026-12-20). The Mac stays
+   the runner. Plan: [plan-spark-takeover.md](plan-spark-takeover.md), five
+   steps: host-neutral skills, a platform-aware job runner with a runner switch,
+   spark's settings and timer, pages from spark, a written takeover and
+   handback. First check that this clone has the Mac checkout's latest commits
+   (`~/code/swift/concierge` on the Mac). The tip here was `1b42dee` on
+   2026-12-20, and this doc's own "Main tip" line is older.
 
 1. **If the filter still stops pages, make the papers section plainer.** Each
    paper gets its title and one line on why it matters to the extraction work,
