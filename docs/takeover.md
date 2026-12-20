@@ -24,7 +24,14 @@ These are in place since 2026-12-20. A takeover changes none of them.
   shows spark's pages whenever the Mac's pages do not answer and spark's
   container runs. The proxy needs no change for a takeover.
 
-What spark does not have: WhatsApp, the Obsidian papers and news digests,
+- WhatsApp through its own server, `whatsapp-web-mcp` (repo
+  `JeffDeKerj/whatsapp-web-mcp`, systemd user service, `127.0.0.1:47811`). It keeps
+  a WhatsApp Web session linked in its own Chrome profile, and `.env` has
+  `CONCIERGE_WHATSAPP=1`. Check it with `curl -s 127.0.0.1:47811/status`: it must
+  say `ready`. If it does not, the page reports WhatsApp as down. Linking is in
+  that repo's README.
+
+What spark does not have: the Obsidian papers and news digests,
 and the Mac's banners and voice. The page leaves those sections out and says
 "Not on this host" in its footer. Spark powers off at 03:30, so the morning
 page comes at the first tick after someone starts it.
