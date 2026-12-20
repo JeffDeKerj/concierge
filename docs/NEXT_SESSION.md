@@ -38,12 +38,10 @@ Ordered by the biggest gain. Picks 0 to 4 can be built without the owner.
    `~/.claude` (then one Refresh should give the same page as before), and one
    morning handed over and back. Spark's Claude sign-in ends 2026-12-31, maybe
    three days sooner: `claude auth login` on spark before then.
-0b. **Link WhatsApp on spark** (owner). Built on 2026-12-20:
-   `JeffDeKerj/whatsapp-web-mcp`, a read-only server with the Mac server's tool
-   names, running on spark and registered as `whatsapp`. It waits to be linked
-   as a WhatsApp device: by QR at `http://127.0.0.1:47811/link` on spark's
-   screen, or by pairing code (see its README). Then check one read prints
-   counts only, and one `/briefing` on spark has the MIT section.
+0b. **WhatsApp on spark works** (linked 2026-12-20 by QR, from WhatsApp's own
+   scanner; the pairing code failed). Checked with counts only: 76 chats, and
+   the MIT group (its name starts with "MIT") read 80 messages since 19 Dec in
+   1.4 s. Left to check: one `/briefing` on spark with its MIT section.
 1. **If the filter still stops pages, make the papers section plainer.** Each
    paper gets its title and one line on why it matters to the extraction work,
    with no assay or toxicity detail. Change `~/.claude/skills/briefing/SKILL.md`.
