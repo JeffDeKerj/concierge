@@ -166,3 +166,12 @@ Traps and non-obvious constraints, one bullet each.
   launch shows "unexpectedly quit while reopening windows" and opens no main
   window until it is answered. Quit through the app's menu when the owner is
   at the desk; answer Reopen with the computer-use tools otherwise.
+- **Two runners at once.** The Mac is the runner by default. A Mac that comes
+  back on during a spark takeover runs its jobs too, until its `.env` says
+  `CONCIERGE_RUNNER=0`. Then every phone notice comes twice ([takeover.md](takeover.md)).
+- **Skills run `Scripts/host.py` first.** Paths, WhatsApp on or off and the
+  dates come from it, not from the skill text. A source a host lacks is left
+  out quietly, never reported as down. The skills live in `~/.claude`, so a
+  host needs both repos pulled.
+- **The secrets guard refuses `cat > .env` and printing `.env`.** Write it with
+  the editor tool and read names only (`cut -d= -f1 .env`).

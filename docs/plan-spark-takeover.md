@@ -1,5 +1,7 @@
 # Plan: spark can take over Nestor's jobs
 
+**Built 2026-12-20** (steps 1 to 5; departures in [sessions/2026-12-20.md](sessions/2026-12-20.md), how-to in [takeover.md](takeover.md)). A real takeover is still to be tried.
+
 Written 2026-12-20. Owner's decision that day: **the Mac stays the job runner;
 spark must be able to take over** when the Mac is away, broken or being
 rebuilt. One code version for both hosts. Every host difference lives in a

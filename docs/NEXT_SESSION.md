@@ -1,6 +1,6 @@
 # NEXT_SESSION
 
-Main tip `e91d233` (code; this doc lands just after). **The owner keeps the
+Main tip `60e0194` (code; this doc lands just after). Latest session: [2026-12-20](sessions/2026-12-20.md), spark can take over. **The owner keeps the
 Mac's lid shut at the desk, so the headset is the only microphone**
 (owner, 2026-11-28): nothing should depend on the Mac's own microphone.
 The first morning page built by Nestor's own job runner worked on
@@ -30,14 +30,23 @@ no longer sees the morning build: the job runner runs with
 
 Ordered by the biggest gain. Picks 0 to 4 can be built without the owner.
 
-0. **Make spark able to take over the jobs** (owner, 2026-12-20). The Mac stays
-   the runner. Plan: [plan-spark-takeover.md](plan-spark-takeover.md), five
-   steps: host-neutral skills, a platform-aware job runner with a runner switch,
-   spark's settings and timer, pages from spark, a written takeover and
-   handback. First check that this clone has the Mac checkout's latest commits
-   (`~/code/swift/concierge` on the Mac). The tip here was `1b42dee` on
-   2026-12-20, and this doc's own "Main tip" line is older.
-
+0. **Try a real takeover once** (owner, 2026-12-20). Spark can now take over
+   Nestor's jobs; the Mac stays the runner. Built on 2026-12-20, steps 1 to 5 of
+   [plan-spark-takeover.md](plan-spark-takeover.md); how to do it is in
+   [takeover.md](takeover.md). Each piece was checked on spark, but the Mac was
+   off, so two things wait for it: `git pull` in the Mac's checkout and in
+   `~/.claude` (then one Refresh should give the same page as before), and one
+   morning handed over and back. Spark's Claude sign-in ends 2026-12-31, maybe
+   three days sooner: `claude auth login` on spark before then.
+0b. **WhatsApp on spark.** WhatsApp Web is open on spark in a Chrome app window.
+   Its stored messages cannot be read: the text is encrypted with a key the
+   browser will not give out (see Tried, 2026-12-20). What could work is
+   reading the live page through Chrome's debugging port. Chrome 136 and later
+   refuse that port on the normal profile, so it needs its own Chrome profile
+   and one QR scan by the owner to link it. Then a small server like
+   `JeffDeKerj/whatsapp-mcp` with the same tool names, and
+   `CONCIERGE_WHATSAPP=1` in spark's `.env`. Owner's call: it adds a linked
+   device.
 1. **If the filter still stops pages, make the papers section plainer.** Each
    paper gets its title and one line on why it matters to the extraction work,
    with no assay or toxicity detail. Change `~/.claude/skills/briefing/SKILL.md`.

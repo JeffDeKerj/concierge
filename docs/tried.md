@@ -49,3 +49,11 @@ no lookup start 4 to 6 s after the question, so the line came just before
 them and sounded silly. Replaced by the model announcing its own lookups.
 Would work again only with a threshold above the usual first-words time,
 measured from the logs (`turn N: an answer, first words after`).
+
+- **2026-12-20 · Read WhatsApp Web's stored messages on spark** for a spark
+  WhatsApp source. WhatsApp Web keeps 8,247 messages and 202 chats in Chrome's
+  site storage, read from a copy. Fell short because every message's text sits
+  in an encrypted field, and the key is a browser key that cannot be exported.
+  Chat names, contacts and times are readable, but not what was said. Verdict
+  changes only by reading the live page instead (see NEXT_SESSION pick 0b).
+  Detail: [sessions/2026-12-20.md](sessions/2026-12-20.md).
